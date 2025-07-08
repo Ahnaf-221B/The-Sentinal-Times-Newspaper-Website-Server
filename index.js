@@ -34,20 +34,20 @@ async function run() {
 			"Pinged your deployment. You successfully connected to MongoDB!"
 		);
 
-		// app.post("/create-payment-intent", async (req, res) => {
-		// 	const amountInCents = req.body.amountInCents;
-		// 	try {
-		// 		const paymentIntent = await stripe.paymentIntents.create({
-		// 			amount: amountInCents, // Amount in cents
-		// 			currency: "usd",
-		// 			payment_method_types: ["card"],
-		// 		});
+		app.post("/create-payment-intent", async (req, res) => {
+			const amountInCents = req.body.amountInCents;
+			try {
+				const paymentIntent = await stripe.paymentIntents.create({
+					amount: amountInCents, // Amount in cents
+					currency: "usd",
+					payment_method_types: ["card"],
+				});
 
-		// 		res.json({ clientSecret: paymentIntent.client_secret });
-		// 	} catch (error) {
-		// 		res.status(500).json({ error: error.message });
-		// 	}
-		// });
+				res.json({ clientSecret: paymentIntent.client_secret });
+			} catch (error) {
+				res.status(500).json({ error: error.message });
+			}
+		});
 	} finally {
 		// Ensures that the client will close when you finish/error
 		// await client.close();

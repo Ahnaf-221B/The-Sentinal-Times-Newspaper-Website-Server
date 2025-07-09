@@ -10,9 +10,7 @@ dotenv.config();
 app.use(cors());
 app.use(express.json());
 
-const stripe = require("stripe")(process.env.PAYMENT_GATEWAY_KEY, {
-	apiVersion: "2025-05-28.basil",
-});
+const stripe = require("stripe")(process.env.PAYMENT_GATEWAY_KEY);
 
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.0kt3v1x.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
 
@@ -28,12 +26,22 @@ async function run() {
 	try {
 		// Connect the client to the server	(optional starting in v4.7)
 		await client.connect();
-		// Send a ping to confirm a successful connection
-		await client.db("admin").command({ ping: 1 });
-		console.log(
-			"Pinged your deployment. You successfully connected to MongoDB!"
-		);
-
+		const db = client.db("newspaperDB")
+		const usersCollection = db.collection("users");
+		
+		app.post("/users", async (req, res) => {
+			const email = req.body.email;
+			const userExists = await usersCollection.findOne({ email });
+			if (userExists) {
+				return res
+					.status(200)
+					.send({ message: "User Already exists", inserted: false });
+			}
+			const user = req.body;
+			const result = await usersCollection.insertOne(user);
+			res.send(result);
+		});
+		
 		app.post("/create-payment-intent", async (req, res) => {
 			const amountInCents = req.body.amountInCents;
 			try {
@@ -48,6 +56,13 @@ async function run() {
 				res.status(500).json({ error: error.message });
 			}
 		});
+		// Send a ping to confirm a successful connection
+		await client.db("admin").command({ ping: 1 });
+		console.log(
+			"Pinged your deployment. You successfully connected to MongoDB!"
+		);
+
+		
 	} finally {
 		// Ensures that the client will close when you finish/error
 		// await client.close();

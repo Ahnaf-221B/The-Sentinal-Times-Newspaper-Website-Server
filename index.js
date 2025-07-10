@@ -29,6 +29,7 @@ async function run() {
 		const db = client.db("newspaperDB");
 		const usersCollection = db.collection("users");
 		const publishersCollection = db.collection("publishers");
+		const articlesCollection = db.collection("articles");
 
 		// Fetch all publishers from the database
 		app.get("/publishers", async (req, res) => {
@@ -138,9 +139,59 @@ async function run() {
 					.json({ message: "Internal server error during role update." });
 			}
 		});
+		app.get("/articles/admin", async (req, res) => {
+			const { status, publisher, tags, search } = req.query;
+
+			try {
+				// Ensure the status filter defaults to "approved" if not provided
+				const query = {};
+				if (status) {
+					query.status = status; // Filter by status if provided
+				} else {
+					query.status = "approved"; // Default to only approved articles
+				}
+
+				// If publisher is provided, filter by publisherId
+				if (publisher) {
+					query.publisherId = publisher;
+				}
+
+				// If tags are provided, filter by tags
+				if (tags) {
+					query.tags = { $in: tags.split(",") }; // Split comma-separated tags
+				}
+
+				// If a search term is provided, filter by title (case-insensitive)
+				if (search) {
+					query.title = { $regex: search, $options: "i" };
+				}
+
+				// Fetch articles from the database
+				const articles = await articlesCollection.find(query).toArray();
+				res.json(articles);
+			} catch (err) {
+				console.error("Error fetching articles:", err);
+				res.status(500).json({ message: "Error fetching articles" });
+			}
+		});
+
+		app.get("/articles", async (req, res) => {
+			try {
+				
+				
+				const articles = await articlesCollection.find().toArray();
+				res.json(articles);
+			} catch (err) {
+				res.status(500).json({ message: "Error fetching articles" });
+			} 
+		});
 
 		app.post("/articles", async (req, res) => {
 			const {
+				authorName,
+				authorImage,
+				authorEmail,
+				publisher,
 				title,
 				publisherId,
 				imageUrl,
@@ -152,27 +203,97 @@ async function run() {
 
 			try {
 				const newArticle = {
+					authorName,
+					authorImage,
+					authorEmail,
+					publisher,
 					title,
 					publisherId,
 					imageUrl,
 					tags,
 					description,
 					createdAt,
-					status: "pending", // Set initial status to "pending"
+					status: "pending", // Set initial status to pending
 				};
 
+				// Insert the article into the database
 				const result = await articlesCollection.insertOne(newArticle);
 
-				res.status(201).json({
-					message: "Article submitted successfully",
-					article: result.ops[0],
-				});
+				// Check if the insertion was successful
+				if (result.acknowledged) {
+					// Use result.insertedId instead of result.ops[0]
+					const insertedArticle = { ...newArticle, _id: result.insertedId };
+
+					res.status(201).json({
+						message: "Article submitted successfully",
+						article: insertedArticle, // Send the article with the new insertedId
+					});
+				} else {
+					res.status(400).json({ message: "Failed to submit article" });
+				}
 			} catch (error) {
 				console.error("Error submitting article:", error);
 				res.status(500).json({ message: "Failed to submit article" });
 			}
 		});
 
+
+		// app.put("/articles/:id/approve", async (req, res) => {
+		// 	const { id } = req.params;
+		// 	try {
+			
+		// 		const result = await articlesCollection.updateOne(
+		// 			{ _id: new ObjectId(id) },
+		// 			{ $set: { status: "approved" } }
+		// 		);
+		// 		if (result.modifiedCount > 0) {
+		// 			res.json({ message: "Article approved" });
+		// 		} else {
+		// 			res.status(404).json({ message: "Article not found" });
+		// 		}
+		// 	} catch (err) {
+		// 		res.status(500).json({ message: "Error updating article" });
+		// 	} 
+		// });
+		  
+		  
+		// app.put("/articles/:id/decline", async (req, res) => {
+		// 	const { id } = req.params;
+		// 	const { reason } = req.body;
+		// 	try {
+				
+		// 		const result = await articlesCollection.updateOne(
+		// 			{ _id: new ObjectId(id) },
+		// 			{ $set: { status: "declined", declineReason: reason } }
+		// 		);
+		// 		if (result.modifiedCount > 0) {
+		// 			res.json({ message: "Article declined" });
+		// 		} else {
+		// 			res.status(404).json({ message: "Article not found" });
+		// 		}
+		// 	} catch (err) {
+		// 		res.status(500).json({ message: "Error updating article" });
+		// 	}
+		// });
+		  
+		// app.put("/articles/:id/make-premium", async (req, res) => {
+		// 	const { id } = req.params;
+		// 	try {
+				
+		// 		const result = await articlesCollection.updateOne(
+		// 			{ _id: new ObjectId(id) },
+		// 			{ $set: { isPremium: true } }
+		// 		);
+		// 		if (result.modifiedCount > 0) {
+		// 			res.json({ message: "Article marked as premium" });
+		// 		} else {
+		// 			res.status(404).json({ message: "Article not found" });
+		// 		}
+		// 	} catch (err) {
+		// 		res.status(500).json({ message: "Error updating article" });
+		// 	} 
+		// });
+		  
 		app.post("/create-payment-intent", async (req, res) => {
 			const amountInCents = req.body.amountInCents;
 			try {

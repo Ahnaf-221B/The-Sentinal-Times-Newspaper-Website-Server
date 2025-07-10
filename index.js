@@ -238,23 +238,23 @@ async function run() {
 		});
 
 
-		// app.put("/articles/:id/approve", async (req, res) => {
-		// 	const { id } = req.params;
-		// 	try {
+		app.put("/articles/:id/approve", async (req, res) => {
+			const { id } = req.params;
+			try {
 			
-		// 		const result = await articlesCollection.updateOne(
-		// 			{ _id: new ObjectId(id) },
-		// 			{ $set: { status: "approved" } }
-		// 		);
-		// 		if (result.modifiedCount > 0) {
-		// 			res.json({ message: "Article approved" });
-		// 		} else {
-		// 			res.status(404).json({ message: "Article not found" });
-		// 		}
-		// 	} catch (err) {
-		// 		res.status(500).json({ message: "Error updating article" });
-		// 	} 
-		// });
+				const result = await articlesCollection.updateOne(
+					{ _id: new ObjectId(id) },
+					{ $set: { status: "approved" } }
+				);
+				if (result.modifiedCount > 0) {
+					res.json({ message: "Article approved" });
+				} else {
+					res.status(404).json({ message: "Article not found" });
+				}
+			} catch (err) {
+				res.status(500).json({ message: "Error updating article" });
+			} 
+		});
 		  
 		  
 		// app.put("/articles/:id/decline", async (req, res) => {

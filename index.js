@@ -165,7 +165,7 @@ async function run() {
 				if (search) {
 					query.title = { $regex: search, $options: "i" };
 				}
-
+				
 				// Fetch articles from the database
 				const articles = await articlesCollection.find(query).toArray();
 				res.json(articles);
@@ -176,14 +176,56 @@ async function run() {
 		});
 
 		app.get("/articles", async (req, res) => {
+			const { isPremium, status, publisher, tags, search } = req.query;
+
 			try {
-				
-				
-				const articles = await articlesCollection.find().toArray();
+				const query = {};
+
+				// If isPremium is passed as true, filter articles to only fetch premium articles
+				if (isPremium === "true") {
+					query.isPremium = true;
+				}
+
+				if (status) {
+					query.status = status; // Filter by status (e.g., approved)
+				}
+
+				if (publisher) {
+					query.publisherId = publisher; // Filter by publisherId
+				}
+
+				if (tags) {
+					query.tags = { $in: tags.split(",") }; // Filter by tags
+				}
+
+				if (search) {
+					query.title = { $regex: search, $options: "i" }; // Case-insensitive search
+				}
+
+				// Fetch articles from the database based on the filters
+				const articles = await articlesCollection.find(query).toArray();
 				res.json(articles);
 			} catch (err) {
 				res.status(500).json({ message: "Error fetching articles" });
-			} 
+			}
+		});
+		  
+		app.get("/articles/:id", async (req, res) => {
+			const { id } = req.params;
+			try {
+				const article = await articlesCollection.findOne({
+					_id: new ObjectId(id),
+				});
+
+				if (article) {
+					res.json(article);
+				} else {
+					res.status(404).json({ message: "Article not found" });
+				}
+			} catch (err) {
+				console.error("Error fetching article:", err);
+				res.status(500).json({ message: "Error fetching article details" });
+			}
 		});
 
 		app.post("/articles", async (req, res) => {
@@ -237,11 +279,9 @@ async function run() {
 			}
 		});
 
-
 		app.put("/articles/:id/approve", async (req, res) => {
 			const { id } = req.params;
 			try {
-			
 				const result = await articlesCollection.updateOne(
 					{ _id: new ObjectId(id) },
 					{ $set: { status: "approved" } }
@@ -253,15 +293,13 @@ async function run() {
 				}
 			} catch (err) {
 				res.status(500).json({ message: "Error updating article" });
-			} 
+			}
 		});
-		  
-		  
+
 		app.put("/articles/:id/decline", async (req, res) => {
 			const { id } = req.params;
 			const { reason } = req.body;
 			try {
-				
 				const result = await articlesCollection.updateOne(
 					{ _id: new ObjectId(id) },
 					{ $set: { status: "declined", declineReason: reason } }
@@ -275,11 +313,10 @@ async function run() {
 				res.status(500).json({ message: "Error updating article" });
 			}
 		});
-		  
+
 		app.put("/articles/:id/make-premium", async (req, res) => {
 			const { id } = req.params;
 			try {
-				
 				const result = await articlesCollection.updateOne(
 					{ _id: new ObjectId(id) },
 					{ $set: { isPremium: true } }
@@ -291,9 +328,28 @@ async function run() {
 				}
 			} catch (err) {
 				res.status(500).json({ message: "Error updating article" });
-			} 
+			}
 		});
-		  
+
+		// Increase view count when the article details page is visited
+		app.put("/articles/:id/increase-view", async (req, res) => {
+			const { id } = req.params;
+			try {
+				const result = await articlesCollection.updateOne(
+					{ _id: new ObjectId(id) },
+					{ $inc: { viewCount: 1 } } // Increment view count by 1
+				);
+
+				if (result.modifiedCount > 0) {
+					res.json({ message: "View count updated" });
+				} else {
+					res.status(404).json({ message: "Article not found" });
+				}
+			} catch (err) {
+				res.status(500).json({ message: "Error updating view count" });
+			}
+		});
+
 		app.post("/create-payment-intent", async (req, res) => {
 			const amountInCents = req.body.amountInCents;
 			try {

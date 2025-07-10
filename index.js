@@ -96,48 +96,48 @@ async function run() {
 			const result = await usersCollection.insertOne(user);
 			res.send(result);
 		});
-		// app.patch("/users/:id/make-admin", async (req, res) => {
-		// 	const userId = req.params.id;
+		app.patch("/users/:id/make-admin", async (req, res) => {
+			const userId = req.params.id;
 
-		// 	try {
-		// 		const query = { _id: new ObjectId(userId) };
+			try {
+				const query = { _id: new ObjectId(userId) };
 
-		// 		const updateDoc = {
-		// 			$set: {
-		// 				role: "admin",
-		// 			},
-		// 		};
+				const updateDoc = {
+					$set: {
+						role: "admin",
+					},
+				};
 
-		// 		const result = await usersCollection.updateOne(query, updateDoc);
+				const result = await usersCollection.updateOne(query, updateDoc);
 
-		// 		if (result.matchedCount === 0) {
-		// 			return res.status(404).json({ message: "User not found." });
-		// 		}
+				if (result.matchedCount === 0) {
+					return res.status(404).json({ message: "User not found." });
+				}
 
-		// 		if (result.modifiedCount === 0) {
-		// 			return res.status(200).json({
-		// 				message: "User is already an admin or no changes were made.",
-		// 			});
-		// 		}
+				if (result.modifiedCount === 0) {
+					return res.status(200).json({
+						message: "User is already an admin or no changes were made.",
+					});
+				}
 
-		// 		res
-		// 			.status(200)
-		// 			.json({ message: "User role updated to admin successfully." });
-		// 	} catch (error) {
-		// 		console.error("Error making user admin:", error);
+				res
+					.status(200)
+					.json({ message: "User role updated to admin successfully." });
+			} catch (error) {
+				console.error("Error making user admin:", error);
 
-		// 		if (
-		// 			error.name === "BSONTypeError" ||
-		// 			error.message.includes("invalid ObjectId")
-		// 		) {
-		// 			return res.status(400).json({ message: "Invalid user ID format." });
-		// 		}
+				if (
+					error.name === "BSONTypeError" ||
+					error.message.includes("invalid ObjectId")
+				) {
+					return res.status(400).json({ message: "Invalid user ID format." });
+				}
 
-		// 		res
-		// 			.status(500)
-		// 			.json({ message: "Internal server error during role update." });
-		// 	}
-		// });
+				res
+					.status(500)
+					.json({ message: "Internal server error during role update." });
+			}
+		});
 
 		// app.post("/articles", async (req, res) => {
 		// 	const {

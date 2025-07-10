@@ -26,9 +26,64 @@ async function run() {
 	try {
 		// Connect the client to the server	(optional starting in v4.7)
 		await client.connect();
-		const db = client.db("newspaperDB")
+		const db = client.db("newspaperDB");
 		const usersCollection = db.collection("users");
-		
+		const publishersCollection = db.collection("publishers");
+
+		// Fetch all publishers from the database
+		app.get("/publishers", async (req, res) => {
+			try {
+				const publishers = await publishersCollection.find({}).toArray(); // Get all publishers
+				res.status(200).json(publishers); // Send back the publishers list
+			} catch (error) {
+				console.error("Error fetching publishers:", error);
+				res.status(500).json({ message: "Failed to fetch publishers." });
+			}
+		});
+
+		app.post("/publishers", async (req, res) => {
+			const { publisherName, logoUrl } = req.body;
+
+			if (!publisherName || !logoUrl) {
+				return res
+					.status(400)
+					.json({ message: "Missing publisher name or logo." });
+			}
+
+			try {
+				const existingPublisher = await publishersCollection.findOne({
+					publisherName,
+				});
+				if (existingPublisher) {
+					return res.status(400).json({ message: "Publisher already exists." });
+				}
+
+				const result = await publishersCollection.insertOne({
+					publisherName,
+					logoUrl,
+				});
+
+				res.status(201).json({
+					message: "Publisher added successfully",
+					insertedId: result.insertedId,
+				});
+			} catch (error) {
+				console.error("Error adding publisher to DB:", error);
+				res.status(500).json({
+					message: "Internal server error during publisher creation.",
+				});
+			}
+		});
+		app.get("/users", async (req, res) => {
+			try {
+				const users = await usersCollection.find({}).toArray();
+				res.status(200).json(users);
+			} catch (error) {
+				console.error("Error fetching users:", error);
+				res.status(500).json({ message: "Failed to fetch users." });
+			}
+		});
+
 		app.post("/users", async (req, res) => {
 			const email = req.body.email;
 			const userExists = await usersCollection.findOne({ email });
@@ -41,7 +96,83 @@ async function run() {
 			const result = await usersCollection.insertOne(user);
 			res.send(result);
 		});
-		
+		// app.patch("/users/:id/make-admin", async (req, res) => {
+		// 	const userId = req.params.id;
+
+		// 	try {
+		// 		const query = { _id: new ObjectId(userId) };
+
+		// 		const updateDoc = {
+		// 			$set: {
+		// 				role: "admin",
+		// 			},
+		// 		};
+
+		// 		const result = await usersCollection.updateOne(query, updateDoc);
+
+		// 		if (result.matchedCount === 0) {
+		// 			return res.status(404).json({ message: "User not found." });
+		// 		}
+
+		// 		if (result.modifiedCount === 0) {
+		// 			return res.status(200).json({
+		// 				message: "User is already an admin or no changes were made.",
+		// 			});
+		// 		}
+
+		// 		res
+		// 			.status(200)
+		// 			.json({ message: "User role updated to admin successfully." });
+		// 	} catch (error) {
+		// 		console.error("Error making user admin:", error);
+
+		// 		if (
+		// 			error.name === "BSONTypeError" ||
+		// 			error.message.includes("invalid ObjectId")
+		// 		) {
+		// 			return res.status(400).json({ message: "Invalid user ID format." });
+		// 		}
+
+		// 		res
+		// 			.status(500)
+		// 			.json({ message: "Internal server error during role update." });
+		// 	}
+		// });
+
+		// app.post("/articles", async (req, res) => {
+		// 	const {
+		// 		title,
+		// 		publisherId,
+		// 		imageUrl,
+		// 		tags,
+		// 		description,
+		// 		createdAt,
+		// 		status,
+		// 	} = req.body;
+
+		// 	try {
+		// 		const newArticle = {
+		// 			title,
+		// 			publisherId,
+		// 			imageUrl,
+		// 			tags,
+		// 			description,
+		// 			createdAt,
+		// 			status: "pending", // Set initial status to "pending"
+		// 		};
+
+		// 		const result = await articlesCollection.insertOne(newArticle);
+
+		// 		res.status(201).json({
+		// 			message: "Article submitted successfully",
+		// 			article: result.ops[0],
+		// 		});
+		// 	} catch (error) {
+		// 		console.error("Error submitting article:", error);
+		// 		res.status(500).json({ message: "Failed to submit article" });
+		// 	}
+		// });
+
 		app.post("/create-payment-intent", async (req, res) => {
 			const amountInCents = req.body.amountInCents;
 			try {
@@ -61,8 +192,6 @@ async function run() {
 		console.log(
 			"Pinged your deployment. You successfully connected to MongoDB!"
 		);
-
-		
 	} finally {
 		// Ensures that the client will close when you finish/error
 		// await client.close();

@@ -139,39 +139,39 @@ async function run() {
 			}
 		});
 
-		// app.post("/articles", async (req, res) => {
-		// 	const {
-		// 		title,
-		// 		publisherId,
-		// 		imageUrl,
-		// 		tags,
-		// 		description,
-		// 		createdAt,
-		// 		status,
-		// 	} = req.body;
+		app.post("/articles", async (req, res) => {
+			const {
+				title,
+				publisherId,
+				imageUrl,
+				tags,
+				description,
+				createdAt,
+				status,
+			} = req.body;
 
-		// 	try {
-		// 		const newArticle = {
-		// 			title,
-		// 			publisherId,
-		// 			imageUrl,
-		// 			tags,
-		// 			description,
-		// 			createdAt,
-		// 			status: "pending", // Set initial status to "pending"
-		// 		};
+			try {
+				const newArticle = {
+					title,
+					publisherId,
+					imageUrl,
+					tags,
+					description,
+					createdAt,
+					status: "pending", // Set initial status to "pending"
+				};
 
-		// 		const result = await articlesCollection.insertOne(newArticle);
+				const result = await articlesCollection.insertOne(newArticle);
 
-		// 		res.status(201).json({
-		// 			message: "Article submitted successfully",
-		// 			article: result.ops[0],
-		// 		});
-		// 	} catch (error) {
-		// 		console.error("Error submitting article:", error);
-		// 		res.status(500).json({ message: "Failed to submit article" });
-		// 	}
-		// });
+				res.status(201).json({
+					message: "Article submitted successfully",
+					article: result.ops[0],
+				});
+			} catch (error) {
+				console.error("Error submitting article:", error);
+				res.status(500).json({ message: "Failed to submit article" });
+			}
+		});
 
 		app.post("/create-payment-intent", async (req, res) => {
 			const amountInCents = req.body.amountInCents;

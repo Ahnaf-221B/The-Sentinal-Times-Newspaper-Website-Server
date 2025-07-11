@@ -97,6 +97,20 @@ async function run() {
 			const result = await usersCollection.insertOne(user);
 			res.send(result);
 		});
+		// app.get("/users/:email/role", async (req, res) => {
+		// 	const { email } = req.params;
+
+		// 	try {
+		// 		const user = await usersCollection.findOne({ email });
+		// 		if (!user) {
+		// 			return res.status(404).json({ message: "User not found" });
+		// 		}
+		// 		res.json({ role: user.role }); // Assuming 'role' is a field in the user document
+		// 	} catch (err) {
+		// 		res.status(500).json({ message: "Error fetching user role" });
+		// 	}
+		// });
+		  
 		app.patch("/users/:id/make-admin", async (req, res) => {
 			const userId = req.params.id;
 
@@ -278,6 +292,30 @@ async function run() {
 				res.status(500).json({ message: "Failed to submit article" });
 			}
 		});
+
+		app.get("/articles/slid/top-viewed", async (req, res) => {
+			try {
+				// Fetch the top 3 most viewed articles, sorted by viewCount in descending order
+				const topArticles = await articlesCollection
+					.find({}) // Find all articles
+					.sort({ viewCount: -1 }) // Sort by viewCount in descending order
+					.limit(3) // Limit to top 3 articles
+					.toArray(); // Convert to an array
+
+				if (topArticles.length === 0) {
+					return res
+						.status(404)
+						.json({ message: "No top viewed articles found." });
+				}
+
+				res.json(topArticles); // Return the top articles
+			} catch (error) {
+				console.error("Error fetching top articles:", error); // Log any errors
+				res.status(500).json({ message: "Error fetching top articles" }); // Return error message
+			}
+		});
+		
+		
 
 		app.put("/articles/:id/approve", async (req, res) => {
 			const { id } = req.params;

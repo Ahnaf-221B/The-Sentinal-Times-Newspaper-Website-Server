@@ -110,7 +110,113 @@ async function run() {
 				res.status(500).json({ message: "Error fetching user role" });
 			}
 		});
-		  
+
+		app.put("/users/:email/update-premium", async (req, res) => {
+			const { email } = req.params;
+			const { premiumTaken } = req.body;
+
+			try {
+				const result = await usersCollection.updateOne(
+					{ email: email },
+					{ $set: { premiumTaken: premiumTaken } }
+				);
+
+				if (result.modifiedCount > 0) {
+					res
+						.status(200)
+						.json({ message: "User subscription updated successfully!" });
+				} else {
+					res.status(400).json({ message: "Failed to update subscription" });
+				}
+			} catch (err) {
+				res.status(500).json({ message: "Error updating subscription" });
+			}
+		});
+
+		function getSubscriptionDuration(premiumTaken) {
+			const now = new Date().getTime();
+			const premiumTime = new Date(premiumTaken).getTime();
+
+			const durationMapping = {
+				"1min": 60000,
+				"5days": 5 * 24 * 60 * 60 * 1000,
+				"10days": 10 * 24 * 60 * 60 * 1000,
+			};
+
+			return durationMapping["1min"];
+		}
+
+		app.get("/users/:email/check-premium", async (req, res) => {
+			const { email } = req.params;
+
+			try {
+				const user = await usersCollection.findOne({ email });
+
+				if (!user) {
+					return res.status(404).json({ message: "User not found" });
+				}
+
+				const currentTime = new Date().getTime();
+				if (user.premiumTaken) {
+					// Assuming you know the subscription durations (e.g., 1 minute, 5 days, 10 days)
+					const subscriptionDuration = getSubscriptionDuration(
+						user.premiumTaken
+					);
+					const expiryTime =
+						new Date(user.premiumTaken).getTime() + subscriptionDuration;
+
+					if (currentTime > expiryTime) {
+						// Subscription expired, set premiumTaken to null
+						await usersCollection.updateOne(
+							{ email },
+							{ $set: { premiumTaken: null } }
+						);
+						return res.status(200).json({ message: "Subscription expired" });
+					}
+				}
+
+				res.status(200).json({ message: "User still premium" });
+			} catch (err) {
+				console.error("Error checking premium status:", err);
+				res.status(500).json({ message: "Error checking premium status" });
+			}
+		});
+
+		app.get("/users/:email/premium-status", async (req, res) => {
+			const { email } = req.params;
+
+			try {
+				const user = await usersCollection.findOne({ email });
+				if (!user) {
+					return res.status(404).json({ message: "User not found" });
+				}
+
+				const currentTime = new Date();
+				let isPremium = false;
+
+				if (user.premiumTaken) {
+					const premiumExpiry = new Date(user.premiumTaken);
+
+					if (currentTime < premiumExpiry) {
+						// Subscription is still active
+						isPremium = true;
+					} else {
+						// Subscription has expired
+						await usersCollection.updateOne(
+							{ email },
+							{ $set: { premiumTaken: null } }
+						);
+						isPremium = false;
+					}
+				}
+
+				res.json({ isPremium });
+			} catch (err) {
+				console.error("Error checking premium status:", err);
+				res.status(500).json({ message: "Error checking premium status" });
+			}
+		});
+
 		app.patch("/users/:id/make-admin", async (req, res) => {
 			const userId = req.params.id;
 
@@ -179,7 +285,7 @@ async function run() {
 				if (search) {
 					query.title = { $regex: search, $options: "i" };
 				}
-				
+
 				// Fetch articles from the database
 				const articles = await articlesCollection.find(query).toArray();
 				res.json(articles);
@@ -223,7 +329,24 @@ async function run() {
 				res.status(500).json({ message: "Error fetching articles" });
 			}
 		});
-		  
+		app.get("/articles/myarticle", async (req, res) => {
+			const { email, status } = req.query; // Get the logged-in user's email and the status filter (approved/declined/pending)
+
+			try {
+				const query = { authorEmail: email }; // Filter articles by the logged-in user's email
+
+				if (status) {
+					query.status = status; // If a status is provided, filter by the status (approved, declined, pending)
+				}
+
+				// Fetch articles based on the user's email and status
+				const articles = await articlesCollection.find(query).toArray();
+				res.json(articles);
+			} catch (err) {
+				res.status(500).json({ message: "Error fetching articles" });
+			}
+		});
+
 		app.get("/articles/:id", async (req, res) => {
 			const { id } = req.params;
 			try {
@@ -293,6 +416,66 @@ async function run() {
 			}
 		});
 
+		// Update Article
+		app.put("/articles/:id", async (req, res) => {
+			const { id } = req.params;
+			const { title, description, tags, publisher, imageUrl } = req.body;
+
+			try {
+				const updateData = {
+					title,
+					description,
+					tags,
+					publisher,
+					imageUrl,
+					updatedAt: new Date(), // Track when the article was last updated
+				};
+
+				// Update the article in the database
+				const result = await articlesCollection.updateOne(
+					{ _id: new ObjectId(id) },
+					{ $set: updateData }
+				);
+
+				if (result.modifiedCount > 0) {
+					// Fetch the updated article and send it back in the response
+					const updatedArticle = await articlesCollection.findOne({
+						_id: new ObjectId(id),
+					});
+					res.json({
+						message: "Article updated successfully",
+						article: updatedArticle,
+					});
+				} else {
+					res
+						.status(404)
+						.json({ message: "Article not found or no changes were made" });
+				}
+			} catch (err) {
+				console.error("Error updating article:", err);
+				res.status(500).json({ message: "Error updating article" });
+			}
+		});
+
+		app.delete("/articles/:id", async (req, res) => {
+			const { id } = req.params;
+
+			try {
+				const result = await articlesCollection.deleteOne({
+					_id: new ObjectId(id),
+				});
+
+				if (result.deletedCount > 0) {
+					res.json({ message: "Article deleted successfully" });
+				} else {
+					res.status(404).json({ message: "Article not found" });
+				}
+			} catch (err) {
+				console.error("Error deleting article:", err);
+				res.status(500).json({ message: "Error deleting article" });
+			}
+		});
+
 		app.get("/articles/slid/top-viewed", async (req, res) => {
 			try {
 				// Fetch the top 3 most viewed articles, sorted by viewCount in descending order
@@ -314,8 +497,6 @@ async function run() {
 				res.status(500).json({ message: "Error fetching top articles" }); // Return error message
 			}
 		});
-		
-		
 
 		app.put("/articles/:id/approve", async (req, res) => {
 			const { id } = req.params;
@@ -389,24 +570,52 @@ async function run() {
 		});
 
 		app.post("/create-payment-intent", async (req, res) => {
-			const amountInCents = req.body.amountInCents;
+			const { amountInCents, email, subscriptionPeriod } = req.body;
+
+			// Calculate expiration date based on subscription period
+			let duration = 0;
+			if (subscriptionPeriod === "1min") {
+				duration = 1 * 60 * 1000; // 1 minute
+			} else if (subscriptionPeriod === "5days") {
+				duration = 5 * 24 * 60 * 60 * 1000; // 5 days
+			} else if (subscriptionPeriod === "10days") {
+				duration = 10 * 24 * 60 * 60 * 1000; // 10 days
+			}
+
+			const expirationDate = new Date(Date.now() + duration);
+
 			try {
+				// Create the payment intent first
 				const paymentIntent = await stripe.paymentIntents.create({
-					amount: amountInCents, // Amount in cents
+					amount: amountInCents,
 					currency: "usd",
 					payment_method_types: ["card"],
+					metadata: {
+						email,
+						subscriptionPeriod,
+						expirationDate: expirationDate.toISOString(),
+					},
 				});
 
-				res.json({ clientSecret: paymentIntent.client_secret });
+				// Update user's premium status in database
+				const updateResult = await usersCollection.updateOne(
+					{ email },
+					{ $set: { premiumTaken: expirationDate } }
+				);
+
+				if (updateResult.modifiedCount === 0) {
+					console.warn(`User ${email} not found when updating premium status`);
+				}
+
+				res.json({
+					clientSecret: paymentIntent.client_secret,
+					expirationDate: expirationDate.toISOString(),
+				});
 			} catch (error) {
+				console.error("Payment intent error:", error);
 				res.status(500).json({ error: error.message });
 			}
 		});
-		// Send a ping to confirm a successful connection
-		await client.db("admin").command({ ping: 1 });
-		console.log(
-			"Pinged your deployment. You successfully connected to MongoDB!"
-		);
 	} finally {
 		// Ensures that the client will close when you finish/error
 		// await client.close();

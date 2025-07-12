@@ -295,40 +295,67 @@ async function run() {
 			}
 		});
 
+		// Modify the /articles endpoint to support pagination
 		app.get("/articles", async (req, res) => {
-			const { isPremium, status, publisher, tags, search } = req.query;
+			const {
+				page = 1,
+				limit = 4,
+				isPremium,
+				status,
+				publisher,
+				tags,
+				search,
+			} = req.query;
+
+			const skip = (page - 1) * limit; // Calculate the number of documents to skip
+			const pageLimit = parseInt(limit); // Convert limit to a number
 
 			try {
+				// Build the query
 				const query = {};
 
-				// If isPremium is passed as true, filter articles to only fetch premium articles
 				if (isPremium === "true") {
 					query.isPremium = true;
 				}
 
 				if (status) {
-					query.status = status; // Filter by status (e.g., approved)
+					query.status = status;
 				}
 
 				if (publisher) {
-					query.publisherId = publisher; // Filter by publisherId
+					query.publisherId = publisher;
 				}
 
 				if (tags) {
-					query.tags = { $in: tags.split(",") }; // Filter by tags
+					query.tags = { $in: tags.split(",") };
 				}
 
 				if (search) {
-					query.title = { $regex: search, $options: "i" }; // Case-insensitive search
+					query.title = { $regex: search, $options: "i" };
 				}
 
-				// Fetch articles from the database based on the filters
-				const articles = await articlesCollection.find(query).toArray();
-				res.json(articles);
+				// Fetch the articles with pagination
+				const articles = await articlesCollection
+					.find(query)
+					.skip(skip)
+					.limit(pageLimit)
+					.toArray();
+
+				// Get the total number of articles matching the query
+				const totalArticles = await articlesCollection.countDocuments(query);
+
+				// Calculate the total number of pages
+				const totalPages = Math.ceil(totalArticles / pageLimit);
+
+				res.json({
+					articles,
+					totalPages, // Include total pages for pagination
+				});
 			} catch (err) {
 				res.status(500).json({ message: "Error fetching articles" });
 			}
 		});
+
 		app.get("/articles/myarticle", async (req, res) => {
 			const { email, status } = req.query; // Get the logged-in user's email and the status filter (approved/declined/pending)
 
@@ -614,6 +641,50 @@ async function run() {
 			} catch (error) {
 				console.error("Payment intent error:", error);
 				res.status(500).json({ error: error.message });
+			}
+		});
+		// Get count of articles by each publisher
+		// Example: MongoDB aggregation to get article counts per publisher
+		// Get count of articles by each publisher
+		app.get("/articles/stat/publisher-stats", async (req, res) => {
+			try {
+				const stats = await articlesCollection
+					.aggregate([
+						{
+							$group: {
+								_id: "$publisher",
+								articleCount: { $sum: 1 },
+							},
+						},
+						{ $sort: { articleCount: -1 } }, // Sort by count descending
+					])
+					.toArray();
+
+				res.json(stats);
+			} catch (error) {
+				console.error("Error fetching publisher stats:", error);
+				res.status(500).json({ message: "Error fetching publisher stats" });
+			}
+		});
+
+		app.get("/users/stats", async (req, res) => {
+			try {
+				const totalUsers = await usersCollection.countDocuments(); // Get total count of users
+				const normalUsers = await usersCollection.countDocuments({
+					premiumTaken: { $exists: false },
+				}); // Get count of normal users
+				const premiumUsers = await usersCollection.countDocuments({
+					premiumTaken: { $exists: true },
+				}); // Get count of premium users
+
+				res.json({
+					totalUsers,
+					normalUsers,
+					premiumUsers,
+				});
+			} catch (error) {
+				console.error("Error fetching user stats:", error);
+				res.status(500).json({ message: "Error fetching user stats" });
 			}
 		});
 	} finally {

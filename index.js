@@ -5,10 +5,19 @@ const dotenv = require("dotenv");
 const port = 3000;
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 dotenv.config();
-
+var admin = require("firebase-admin");
 // Middleware
 app.use(cors());
 app.use(express.json());
+
+
+
+var serviceAccount = require("./thesentinaltimes-firebase-admin.json");
+
+admin.initializeApp({
+	credential: admin.credential.cert(serviceAccount),
+});
+
 
 const stripe = require("stripe")(process.env.PAYMENT_GATEWAY_KEY);
 
@@ -30,6 +39,26 @@ async function run() {
 		const usersCollection = db.collection("users");
 		const publishersCollection = db.collection("publishers");
 		const articlesCollection = db.collection("articles");
+
+
+		const verifyFBToken = async (req, res, next) => {
+			const authHeader = req.headers.authorization;
+			if (!authHeader) {
+				return res.status(401).send({ message: "unauthorized acccess" });
+			}
+			const token = authHeader.split(" ")[1];
+			if (!token) {
+				return res.status(403).send({ message: "unauthorized acccess" });
+			}
+
+			try {
+				const decoded = await admin.auth().verifyIdToken(token);
+				req.decoded = decoded;
+				next();
+			} catch (error) {
+				return res.status(401).send({ message: "forbidden acccess" });
+			}
+		};
 
 		// Fetch all publishers from the database
 		app.get("/publishers", async (req, res) => {
@@ -76,14 +105,35 @@ async function run() {
 			}
 		});
 		app.get("/users", async (req, res) => {
+			const { page = 1, limit = 4 } = req.query; // Get page and limit from query parameters, default to 1 and 10
+			const skip = (page - 1) * limit; // Calculate how many documents to skip based on the page
+			const pageLimit = parseInt(limit); // Parse limit as integer
+
 			try {
-				const users = await usersCollection.find({}).toArray();
-				res.status(200).json(users);
+				// Fetch users with pagination
+				const users = await usersCollection
+					.find({})
+					.skip(skip) // Skip the first "skip" number of users
+					.limit(pageLimit) // Limit the number of users to fetch
+					.toArray();
+
+				// Get total number of users for pagination purposes
+				const totalUsers = await usersCollection.countDocuments();
+
+				// Calculate total pages based on total number of users and the limit
+				const totalPages = Math.ceil(totalUsers / pageLimit);
+
+				// Send the users along with pagination info
+				res.status(200).json({
+					users,
+					totalPages,
+				});
 			} catch (error) {
 				console.error("Error fetching users:", error);
 				res.status(500).json({ message: "Failed to fetch users." });
 			}
 		});
+		
 
 		app.post("/users", async (req, res) => {
 			const email = req.body.email;
@@ -99,17 +149,23 @@ async function run() {
 		});
 		app.get("/users/:email/role", async (req, res) => {
 			const { email } = req.params;
-
 			try {
 				const user = await usersCollection.findOne({ email });
+				
+
 				if (!user) {
 					return res.status(404).json({ message: "User not found" });
 				}
-				res.json({ role: user.role }); // Assuming 'role' is a field in the user document
+
+			
+
+				res.json({ role: user.role }); 
 			} catch (err) {
+				console.error("Error fetching user role:", err);
 				res.status(500).json({ message: "Error fetching user role" });
 			}
 		});
+		
 
 		app.put("/users/:email/update-premium", async (req, res) => {
 			const { email } = req.params;
@@ -168,7 +224,7 @@ async function run() {
 					if (currentTime > expiryTime) {
 						// Subscription expired, set premiumTaken to null
 						await usersCollection.updateOne(
-							{ email },
+		 					{ email },
 							{ $set: { premiumTaken: null } }
 						);
 						return res.status(200).json({ message: "Subscription expired" });
@@ -260,8 +316,10 @@ async function run() {
 			}
 		});
 		app.get("/articles/admin", async (req, res) => {
-			const { status, publisher, tags, search } = req.query;
 
+			const { status, publisher, tags, search } = req.query;
+			
+			
 			try {
 				// Ensure the status filter defaults to "approved" if not provided
 				const query = {};
@@ -296,7 +354,7 @@ async function run() {
 		});
 
 		// Modify the /articles endpoint to support pagination
-		app.get("/articles", async (req, res) => {
+		app.get("/articles",verifyFBToken, async (req, res) => {
 			const {
 				page = 1,
 				limit = 4,
@@ -314,6 +372,7 @@ async function run() {
 				// Build the query
 				const query = {};
 
+				// Ensure isPremium is handled correctly
 				if (isPremium === "true") {
 					query.isPremium = true;
 				}
@@ -355,6 +414,7 @@ async function run() {
 				res.status(500).json({ message: "Error fetching articles" });
 			}
 		});
+		
 
 		app.get("/articles/myarticle", async (req, res) => {
 			const { email, status } = req.query; // Get the logged-in user's email and the status filter (approved/declined/pending)
@@ -392,7 +452,7 @@ async function run() {
 			}
 		});
 
-		app.post("/articles", async (req, res) => {
+		app.post("/articles",verifyFBToken, async (req, res) => {
 			const {
 				authorName,
 				authorImage,
@@ -408,6 +468,31 @@ async function run() {
 			} = req.body;
 
 			try {
+				// 1. First check if the user exists
+				const user = await usersCollection.findOne({ email: authorEmail });
+				if (!user) {
+					return res.status(404).json({ message: "User not found" });
+				}
+
+				// 2. Check if user is premium
+				const isPremiumUser =
+					user.premiumTaken && new Date(user.premiumTaken) > new Date();
+
+				// 3. If not premium, check if they already have an article
+				if (!isPremiumUser) {
+					const existingArticleCount = await articlesCollection.countDocuments({
+						authorEmail: authorEmail,
+					});
+
+					if (existingArticleCount > 0) {
+						return res.status(400).json({
+							message:
+								"Normal users can only submit one article. Upgrade to premium to submit more.",
+						});
+					}
+				}
+
+				// 4. Proceed with article creation if checks pass
 				const newArticle = {
 					authorName,
 					authorImage,
@@ -418,21 +503,18 @@ async function run() {
 					imageUrl,
 					tags,
 					description,
-					createdAt,
-					status: "pending", // Set initial status to pending
+					createdAt: createdAt || new Date().toISOString(),
+					status: status || "pending",
+					viewCount: 0, // Initialize view count
+					isPremium: false, // Default to non-premium article
 				};
 
-				// Insert the article into the database
 				const result = await articlesCollection.insertOne(newArticle);
 
-				// Check if the insertion was successful
 				if (result.acknowledged) {
-					// Use result.insertedId instead of result.ops[0]
-					const insertedArticle = { ...newArticle, _id: result.insertedId };
-
 					res.status(201).json({
 						message: "Article submitted successfully",
-						article: insertedArticle, // Send the article with the new insertedId
+						articleId: result.insertedId,
 					});
 				} else {
 					res.status(400).json({ message: "Failed to submit article" });
@@ -442,6 +524,8 @@ async function run() {
 				res.status(500).json({ message: "Failed to submit article" });
 			}
 		});
+		
+		
 
 		// Update Article
 		app.put("/articles/:id", async (req, res) => {
@@ -643,9 +727,7 @@ async function run() {
 				res.status(500).json({ error: error.message });
 			}
 		});
-		// Get count of articles by each publisher
-		// Example: MongoDB aggregation to get article counts per publisher
-		// Get count of articles by each publisher
+		
 		app.get("/articles/stat/publisher-stats", async (req, res) => {
 			try {
 				const stats = await articlesCollection

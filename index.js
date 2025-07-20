@@ -10,14 +10,14 @@ var admin = require("firebase-admin");
 app.use(cors());
 app.use(express.json());
 
-
-
-var serviceAccount = require("./thesentinaltimes-firebase-admin.json");
+const decodedKey = Buffer.from(process.env.FB_SERVICE_KEY, "base64").toString(
+	"utf-8"
+);
+const serviceAccount = JSON.parse(decodedKey);
 
 admin.initializeApp({
 	credential: admin.credential.cert(serviceAccount),
 });
-
 
 const stripe = require("stripe")(process.env.PAYMENT_GATEWAY_KEY);
 
@@ -34,18 +34,19 @@ const client = new MongoClient(uri, {
 async function run() {
 	try {
 		// Connect the client to the server	(optional starting in v4.7)
-		await client.connect();
+		// await client.connect();
 		const db = client.db("newspaperDB");
 		const usersCollection = db.collection("users");
 		const publishersCollection = db.collection("publishers");
 		const articlesCollection = db.collection("articles");
 
-
 		const verifyFBToken = async (req, res, next) => {
 			const authHeader = req.headers.authorization;
+
 			if (!authHeader) {
 				return res.status(401).send({ message: "unauthorized acccess" });
 			}
+
 			const token = authHeader.split(" ")[1];
 			if (!token) {
 				return res.status(403).send({ message: "unauthorized acccess" });
@@ -133,7 +134,6 @@ async function run() {
 				res.status(500).json({ message: "Failed to fetch users." });
 			}
 		});
-		
 
 		app.post("/users", async (req, res) => {
 			const email = req.body.email;
@@ -151,21 +151,17 @@ async function run() {
 			const { email } = req.params;
 			try {
 				const user = await usersCollection.findOne({ email });
-				
 
 				if (!user) {
 					return res.status(404).json({ message: "User not found" });
 				}
 
-			
-
-				res.json({ role: user.role }); 
+				res.json({ role: user.role });
 			} catch (err) {
 				console.error("Error fetching user role:", err);
 				res.status(500).json({ message: "Error fetching user role" });
 			}
 		});
-		
 
 		app.put("/users/:email/update-premium", async (req, res) => {
 			const { email } = req.params;
@@ -224,7 +220,7 @@ async function run() {
 					if (currentTime > expiryTime) {
 						// Subscription expired, set premiumTaken to null
 						await usersCollection.updateOne(
-		 					{ email },
+							{ email },
 							{ $set: { premiumTaken: null } }
 						);
 						return res.status(200).json({ message: "Subscription expired" });
@@ -315,11 +311,9 @@ async function run() {
 					.json({ message: "Internal server error during role update." });
 			}
 		});
-		app.get("/articles/admin", async (req, res) => {
-
+		app.get("/articles/admin", verifyFBToken, async (req, res) => {
 			const { status, publisher, tags, search } = req.query;
-			
-			
+
 			try {
 				// Ensure the status filter defaults to "approved" if not provided
 				const query = {};
@@ -354,7 +348,7 @@ async function run() {
 		});
 
 		// Modify the /articles endpoint to support pagination
-		app.get("/articles",verifyFBToken, async (req, res) => {
+		app.get("/articles", async (req, res) => {
 			const {
 				page = 1,
 				limit = 4,
@@ -414,7 +408,6 @@ async function run() {
 				res.status(500).json({ message: "Error fetching articles" });
 			}
 		});
-		
 
 		app.get("/articles/myarticle", async (req, res) => {
 			const { email, status } = req.query; // Get the logged-in user's email and the status filter (approved/declined/pending)
@@ -452,7 +445,7 @@ async function run() {
 			}
 		});
 
-		app.post("/articles",verifyFBToken, async (req, res) => {
+		app.post("/articles", verifyFBToken, async (req, res) => {
 			const {
 				authorName,
 				authorImage,
@@ -524,8 +517,6 @@ async function run() {
 				res.status(500).json({ message: "Failed to submit article" });
 			}
 		});
-		
-		
 
 		// Update Article
 		app.put("/articles/:id", async (req, res) => {
@@ -727,7 +718,7 @@ async function run() {
 				res.status(500).json({ error: error.message });
 			}
 		});
-		
+
 		app.get("/articles/stat/publisher-stats", async (req, res) => {
 			try {
 				const stats = await articlesCollection
